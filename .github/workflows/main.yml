@@ -1,0 +1,128 @@
+name: Unzip & flatten
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "dsh-glm-provider-main-hardened.zip"
+
+permissions:
+  contents: write
+
+env:
+  ZIP: dsh-glm-provider-main-hardened.zip
+  KEEP: "README.md"
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      # ---------- 替代 actions/checkout：支持 sha256 仓库 ----------
+      - name: Manual clone
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE"
+
+          # GITHUB_SHA 64 位 => 仓库是 sha256；40 位 => sha1
+          FMT=sha1
+          if [ ${#GITHUB_SHA} -eq 64 ]; then FMT=sha256; fi
+          echo "仓库对象格式: $FMT"
+
+          git init --object-format="$FMT" .
+          git config http.version HTTP/1.1
+          git remote add origin \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git remote set-url origin \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --no-tags origin "${{ github.ref_name }}"
+          git switch -c "${{ github.ref_name }}" FETCH_HEAD
+          echo "=== 拉到的东西 ==="
+          ls -A
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y unzip rsync
+
+      - name: Unzip
+        run: |
+          mkdir -p /tmp/unz
+          unzip -o -q "$ZIP" -d /tmp/unz
+          echo "=== 解压结果 ==="
+          find /tmp/unz -maxdepth 3 | sed 's|/tmp/unz|.|'
+
+      - name: Strip wrapper folder(s)
+        working-directory: /tmp/unz
+        run: |
+          shopt -s dotglob nullglob
+          while :; do
+            entries=( * )
+            if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then
+              echo "剥掉外层壳: ${entries[0]}"
+              mv "${entries[0]}"/* .
+              rm -rf "${entries[0]}"
+            else
+              break
+            fi
+          done
+          echo "=== 剥完之后 ==="
+          find . -maxdepth 2 | sort
+
+      - name: Kill any workflows inside the zip
+        working-directory: /tmp/unz
+        run: |
+          if [ -d .github ]; then
+            echo "::warning::zip 里带了 .github 目录，已删除，防止 workflow 被误触发"
+            rm -rf .github
+          fi
+
+      - name: Verify it looks like a real project
+        working-directory: /tmp/unz
+        run: |
+          if [ -z "$(ls -A)" ]; then
+            echo "::error::解压后是空的，中止"
+            exit 1
+          fi
+          ls -A
+
+      - name: Wipe repo (keep .git / .github / KEEP list)
+        run: |
+          shopt -s dotglob nullglob
+          for f in *; do
+            case "$f" in
+              .git|.github) echo "保留 $f" ;;
+              *)
+                keep=0
+                for k in $KEEP; do [ "$f" = "$k" ] && keep=1; done
+                if [ $keep -eq 1 ]; then
+                  echo "保留 $f"
+                else
+                  echo "删除 $f"
+                  rm -rf -- "$f"
+                fi ;;
+            esac
+          done
+
+      - name: Copy unpacked files into repo
+        run: |
+          # 把 KEEP 列表变成 --exclude 参数，受保护文件不会被 zip 里的同名文件覆盖
+          EXCL=()
+          for k in $KEEP; do EXCL+=(--exclude="$k"); done
+          rsync -a \
+            --exclude='.github' \
+            --exclude="$ZIP" \
+            "${EXCL[@]}" \
+            /tmp/unz/ "$GITHUB_WORKSPACE/"
+          echo "=== 最终结构 ==="
+          find . -maxdepth 2 -not -path './.git*' | sort
+
+      - name: Commit & push
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "没有变化，跳过提交"
+          else
+            git commit -m "chore: unpack $ZIP"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
