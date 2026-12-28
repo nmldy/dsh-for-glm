@@ -1,0 +1,4 @@
+*.bak-*
+*.tgz
+node_modules/
+.tmp*

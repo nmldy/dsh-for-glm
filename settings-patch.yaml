@@ -1,0 +1,161 @@
+# ── GLM 按量计费 provider 适配层 · 单一事实来源 ─────────────────────────
+# 把下面整块合并进 ~/.dsh/settings.yaml 的 llm-pi-ai.providers: 之下。
+# 或直接运行: bash install.sh --apply
+# 字段含义与契约见 README.md。
+llm-pi-ai:
+  providers:
+    zhipu:
+      displayName: 智谱开放平台(按量计费)
+      api: openai-completions
+      baseURL: https://open.bigmodel.cn/api/paas/v4
+      apiKeyEnv: ZAI_CODING_CN_API_KEY
+      # zai 线上格式:effort≠off 发 thinking:{type:enabled,clear_thinking:false};
+      # supportsReasoningEffort:true 的模型额外发送 reasoning_effort。
+      compat:
+        thinkingFormat: zai
+        supportsStore: false
+        supportsDeveloperRole: false
+      # 部署默认档位:GLM-5.3 系列只能开启思考(由 effort 控制),必须给默认值。
+      reasoning: high
+      models:
+        # ── 文本模型 ──
+        - id: glm-5.3
+          name: GLM-5.3
+          contextWindow: 1000000
+          maxTokens: 131072
+          input: [ text ]
+          # GLM-5.3 思考只能开启,effort 仅 low/high/max(不能 off)。
+          reasoningEfforts:
+            low: low
+            high: high
+            max: max
+          compat:
+            supportsReasoningEffort: true
+            zaiToolStream: true
+        - id: glm-5.2
+          name: GLM-5.2
+          contextWindow: 1000000
+          maxTokens: 131072
+          input: [ text ]
+          # GLM-5.2+ 支持 reasoning_effort:none/minimal 放弃思考,xhigh→max。
+          reasoningEfforts:
+            'off': null
+            minimal: minimal
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+          compat:
+            supportsReasoningEffort: true
+            zaiToolStream: true
+        - id: glm-5.1
+          name: GLM-5.1
+          contextWindow: 200000
+          maxTokens: 131072
+          input: [ text ]
+          # 5.2 以下不支持 effort 参数:off/high 二值(thinking 开/关)。
+          reasoningEfforts:
+            'off': null
+            high: high
+          compat:
+            zaiToolStream: true
+        - id: glm-5
+          name: GLM-5
+          contextWindow: 200000
+          maxTokens: 131072
+          input: [ text ]
+          reasoningEfforts:
+            'off': null
+            high: high
+          compat:
+            zaiToolStream: true
+        - id: glm-5-turbo
+          name: GLM-5-Turbo
+          contextWindow: 200000
+          maxTokens: 131072
+          input: [ text ]
+          reasoningEfforts:
+            'off': null
+            high: high
+          compat:
+            zaiToolStream: true
+        - id: glm-4.7
+          name: GLM-4.7
+          contextWindow: 204800
+          maxTokens: 131072
+          input: [ text ]
+          reasoningEfforts:
+            'off': null
+            high: high
+          compat:
+            zaiToolStream: true
+        - id: glm-4.6
+          name: GLM-4.6
+          contextWindow: 200000
+          maxTokens: 131072
+          input: [ text ]
+          reasoningEfforts:
+            'off': null
+            high: high
+          compat:
+            zaiToolStream: true
+        - id: glm-4.5
+          name: GLM-4.5
+          contextWindow: 131072
+          maxTokens: 98304
+          input: [ text ]
+          reasoningEfforts:
+            'off': null
+            high: high
+        - id: glm-4.5-air
+          name: GLM-4.5-Air
+          contextWindow: 131072
+          maxTokens: 98304
+          input: [ text ]
+          reasoningEfforts:
+            'off': null
+            high: high
+        # ── 视觉模型(input 含 image,可原生读图)──
+        - id: glm-5.3-flash
+          name: GLM-5.3-Flash
+          contextWindow: 1000000
+          maxTokens: 128000
+          input: [ text, image ]
+          reasoningEfforts:
+            low: low
+            high: high
+            max: max
+          compat:
+            supportsReasoningEffort: true
+            zaiToolStream: true
+        - id: glm-5v-turbo
+          name: GLM-5V-Turbo
+          contextWindow: 200000
+          maxTokens: 131072
+          input: [ text, image ]
+          reasoningEfforts:
+            'off': null
+            high: high
+          compat:
+            zaiToolStream: true
+        - id: glm-4.6v
+          name: GLM-4.6V
+          contextWindow: 128000
+          maxTokens: 32768
+          input: [ text, image ]
+        - id: glm-4.6v-flash
+          name: GLM-4.6V-Flash(免费)
+          contextWindow: 128000
+          maxTokens: 32768
+          input: [ text, image ]
+        - id: glm-4.1v-thinking-flashx
+          name: GLM-4.1V-Thinking-FlashX
+          contextWindow: 64000
+          maxTokens: 16384
+          input: [ text, image ]
+        - id: glm-4.1v-thinking-flash
+          name: GLM-4.1V-Thinking-Flash(免费)
+          contextWindow: 64000
+          maxTokens: 16384
+          input: [ text, image ]
